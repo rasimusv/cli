@@ -71,7 +71,7 @@ below apply to every command.`,
 	pf.StringVarP(&a.configPath, "config", "c", defaultConfigPath(), "config file to use")
 	pf.StringVarP(&a.outputFormat, "output", "o", string(output.Text), "output format: text or json")
 	pf.StringVar(&a.proxyURL, "proxy", os.Getenv("TG_PROXY"),
-		"proxy URL: socks5:// or tg://proxy?... (overrides config)")
+		"proxy URL: socks5://, tg://proxy?... or tg://webproxy?... (overrides config)")
 	pf.StringVarP(&a.accountFlag, "account", "a", os.Getenv("TG_ACCOUNT"),
 		"account label to use, or 'all' to fan out (default: the default account)")
 	_ = root.RegisterFlagCompletionFunc("account",

@@ -48,6 +48,9 @@ type accountState struct {
 	label    string
 	acc      Account
 	resolver dcs.Resolver
+	// cleanup releases proxy-owned transport lifetime (WEB proxies). It is
+	// nil for proxy kinds without one and safe to call unconditionally.
+	cleanup func()
 }
 
 // app holds shared state and the values of the global (persistent) flags.
@@ -207,7 +210,9 @@ func (a *app) optionsFor(st *accountState, rp runParams, d tg.UpdateDispatcher) 
 
 // connectWith builds a client for the given account state and runs f inside the
 // flood-wait + client run loop. The dispatcher is non-nil only when rp.updates
-// is set.
+// is set. Proxy-owned transports (WEB proxies) are cleaned up after the client
+// stops, with a short bounded context independent of the (possibly canceled)
+// command context; a cleanup failure never masks the command result.
 func (a *app) connectWith(
 	ctx context.Context,
 	st *accountState,
@@ -225,12 +230,16 @@ func (a *app) connectWith(
 	}
 	client := telegram.NewClient(appID, appHash, a.optionsFor(st, rp, d))
 
-	if err := a.waiter.Run(ctx, func(ctx context.Context) error {
+	runErr := a.waiter.Run(ctx, func(ctx context.Context) error {
 		return client.Run(ctx, func(ctx context.Context) error {
 			return f(ctx, client, d)
 		})
-	}); err != nil && !errors.Is(err, context.Canceled) {
-		return err
+	})
+	if st.cleanup != nil {
+		st.cleanup()
+	}
+	if runErr != nil && !errors.Is(runErr, context.Canceled) {
+		return runErr
 	}
 	return nil
 }
@@ -259,16 +268,17 @@ func (a *app) accountState(label string) (*accountState, error) {
 	if proxyURL == "" {
 		proxyURL = acc.Proxy
 	}
-	resolver, err := proxy.Resolver(proxyURL)
+	handle, err := proxy.New(proxyURL)
 	if err != nil {
 		return nil, err
 	}
+	resolver := handle.Resolver
 	if resolver == nil {
 		// No proxy: connect like Telegram Desktop (Obfuscated2 + abridged
 		// transport) instead of gotd's plain default.
 		resolver = telegram.TDesktopResolver()
 	}
-	return &accountState{label: label, acc: acc, resolver: resolver}, nil
+	return &accountState{label: label, acc: acc, resolver: resolver, cleanup: handle.Cleanup}, nil
 }
 
 // run connects, ensures the session is authorized, and calls f with the API

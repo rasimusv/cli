@@ -20,7 +20,8 @@ type Account struct {
 	AppID    int    `yaml:"app_id,omitempty"`
 	AppHash  string `yaml:"app_hash,omitempty"`
 	BotToken string `yaml:"bot_token,omitempty"`
-	// Proxy is an optional proxy URL: socks5:// or a tg://proxy?... link.
+	// Proxy is an optional proxy URL: socks5://, a tg://proxy?... link, or a
+	// tg://webproxy?... Telegram WEB proxy link.
 	Proxy string `yaml:"proxy,omitempty"`
 	// Test connects to the Telegram test server.
 	Test bool `yaml:"test,omitempty"`
