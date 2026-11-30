@@ -181,7 +181,7 @@ func createSession(ctx context.Context, tr *Transport, d discovered) (*parentSes
 		return nil, &stagedError{stage: stageSession, detail: "session response lacks a valid session token"}
 	}
 	switch mode {
-	case carrierHTTPS:
+	case carrierHTTPS, carrierHTTPSLanes, carrierWebSocket, carrierWebSocketLanes:
 	default:
 		return nil, &stagedError{stage: stageProfile,
 			detail: "session response carries unsupported carrier mode " + strconv.Quote(mode)}
@@ -202,10 +202,12 @@ func createSession(ctx context.Context, tr *Transport, d discovered) (*parentSes
 	switch mode {
 	case carrierHTTPS:
 		s.impl = newHTTPSShared(s)
+	case carrierHTTPSLanes:
+		s.impl = newHTTPSLanes(s)
+	case carrierWebSocket:
+		s.impl = newWSShared(s)
 	default:
-		s.cancel()
-		return nil, &stagedError{stage: stageProfile,
-			detail: "unsupported carrier mode " + strconv.Quote(mode)}
+		s.impl = newWSLanes(s)
 	}
 	// The WaitGroup entry is released exactly once by parentSession.fail,
 	// which every terminal path funnels through.
