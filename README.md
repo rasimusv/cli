@@ -114,7 +114,7 @@ Run `tg --help` for the full, grouped command list, or `tg <command> --help` for
 | `-o, --output text\|json` | output format (default `text`) |
 | `-a, --account <label>` | select an account, or `all` to fan out across accounts |
 | `-c, --config <path>` | config file to use |
-| `--proxy <url>` | `socks5://…` or `tg://proxy?…` (MTProxy) |
+| `--proxy <url>` | `socks5://…`, `tg://proxy?…` (MTProxy) or `tg://webproxy?…` (WEB proxy) |
 | `--test` | connect to the Telegram test server (persisted by `tg init --test`) |
 
 ## Multiple accounts
@@ -140,3 +140,62 @@ $ tg init --test                # persists test: true
 $ tg login --phone 9996621234   # test number for DC 2; the code is 22222
 $ tg whoami
 ```
+
+## WEB proxies
+
+`tg` natively supports Telegram **WEB proxies** — the `WEB` proxy type served
+over plain HTTPS/WSS — without Python, a browser or a local server. The whole
+transport lives inside the `tg` binary: each MTProto connection becomes a
+logical stream inside one carrier session to the proxy origin.
+
+Use the existing `proxy` setting with a `tg://webproxy` (or
+`https://t.me/webproxy`) link, exactly like any other proxy:
+
+```yaml
+proxy: "tg://webproxy?server=proxy.example.com&secret=000102030405060708090a0b0c0d0e0f"
+```
+
+```console
+$ tg -c /path/to/config.yaml whoami -o json
+$ tg -c /path/to/config.yaml chats list -o json
+$ tg -c /path/to/config.yaml history me --limit 3 -o json
+```
+
+Root and base-path deployments, `plain` and `dd` secrets, hex and base64url
+secret encodings and all four carrier modes (`https`, `https-lanes`,
+`websocket`, `websocket-lanes`) are supported. Authentication, commands and
+output formats are unchanged; changing the proxy does not require a re-login.
+WEB proxies serve fixed port 443 — links with another port are rejected, as
+are FakeTLS (`ee…`) secrets which WEB mode does not support.
+
+Keep real proxy links in the config file or `TG_PROXY` rather than a shell
+command line: CLI arguments can leak into shell history and process listings.
+
+### Server compatibility
+
+The wire contract is defined by the server implementations; `tg` pins two
+documented discovery profiles and rejects anything else with
+`unsupported bridge format`:
+
+| Server | Pinned revision | Discovery profile | Carriers | Notes |
+| --- | --- | --- | --- | --- |
+| [telegramdesktop/tproxy-server](https://github.com/telegramdesktop/tproxy-server) | `c8adb8b` | bridge page declaration | all four | reference implementation of the protocol |
+| [telemt/telemt](https://github.com/telemt/telemt) | `dac7aee` | recovery JSON document | all four | negotiation extensions are not enabled; the server-selected fixed carrier is used |
+
+Telemt-specific negotiation extensions (PUT carriers, uplink windows above 1,
+auto-carrier negotiation, session recovery) are deliberately not advertised —
+`tg` uses the documented POST-only baseline that both servers accept.
+
+### Limitations
+
+- No automatic fallback: if the WEB transport fails, `tg` reports the error
+  and the command fails; it never silently retries over direct TCP, SOCKS or
+  plain MTProxy.
+- The carrier does not inherit `HTTP_PROXY`/`HTTPS_PROXY` environment
+  variables; routing the WEB carrier through another proxy is not done
+  implicitly.
+- Carrier responses are read under a hard 8 MiB bound; a deployment that
+  tunes its carrier batch above that fails the session by design.
+- A WEB proxy does not by itself defeat network blocking, and it does not
+  remove the need to change servers when the proxy itself becomes
+  unreachable.
