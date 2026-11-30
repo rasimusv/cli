@@ -114,7 +114,7 @@ Run `tg --help` for the full, grouped command list, or `tg <command> --help` for
 | `-o, --output text\|json` | output format (default `text`) |
 | `-a, --account <label>` | select an account, or `all` to fan out across accounts |
 | `-c, --config <path>` | config file to use |
-| `--proxy <url>` | `socks5://…` or `tg://proxy?…` (MTProxy) |
+| `--proxy <url>` | `socks5://…`, `tg://proxy?…` (MTProxy) or `tg://webproxy?…` (WEB proxy) |
 | `--test` | connect to the Telegram test server (persisted by `tg init --test`) |
 
 ## Multiple accounts
@@ -139,4 +139,78 @@ production (so the same app-id/app-hash requirement applies):
 $ tg init --test                # persists test: true
 $ tg login --phone 9996621234   # test number for DC 2; the code is 22222
 $ tg whoami
+```
+
+## WEB proxies
+
+`tg` natively supports Telegram **WEB proxies** — the `WEB` proxy type served
+over plain HTTPS/WSS — without Python, a browser or a local server. The whole
+transport lives inside the `tg` binary: each MTProto connection becomes a
+logical stream inside one carrier session to the proxy origin.
+
+Use the existing `proxy` setting with a `tg://webproxy` (or
+`https://t.me/webproxy`) link, exactly like any other proxy:
+
+```yaml
+proxy: "tg://webproxy?server=proxy.example.com&secret=000102030405060708090a0b0c0d0e0f"
+```
+
+```console
+$ tg -c /path/to/config.yaml whoami -o json
+$ tg -c /path/to/config.yaml chats list -o json
+$ tg -c /path/to/config.yaml history me --limit 3 -o json
+```
+
+Root and base-path deployments, `plain` and `dd` secrets and hex and
+base64url secret encodings are supported, carried over the relay's `https`
+mode. The relay picks the carrier per profile; a profile served with
+`https-lanes`, `websocket` or `websocket-lanes` is rejected with an explicit
+error until follow-up changes add those carriers. Authentication, commands and
+output formats are unchanged; changing the proxy does not require a re-login.
+WEB proxies serve fixed port 443 — links with another port are rejected, as
+are FakeTLS (`ee…`) secrets, which WEB mode does not support.
+
+Keep real proxy links in the config file or `TG_PROXY` rather than on a shell
+command line: CLI arguments can leak into shell history and process listings.
+
+### Server compatibility
+
+The wire contract is defined by the server implementations. `tg` recognizes
+two documented bridge document formats and rejects anything else with
+`unsupported bridge format`:
+
+| Server | Pinned revision | Bridge document | Carriers | Verified how |
+| --- | --- | --- | --- | --- |
+| [telegramdesktop/tproxy-server](https://github.com/telegramdesktop/tproxy-server) | `c8adb8b` | page declaration | `https` | interop target against the built relay, root and base path |
+| [telemt/telemt](https://github.com/telemt/telemt) | `dac7aee` | recovery JSON | `https` | against a live server |
+
+Telemt's negotiation extensions (PUT carriers, uplink windows above 1,
+auto-negotiation, session recovery) are deliberately not advertised: `tg` uses
+the documented POST-only baseline both servers accept.
+
+### Limitations
+
+- No automatic fallback: if the WEB transport fails, `tg` reports the error
+  and the command fails; it never silently retries over direct TCP, SOCKS or
+  plain MTProxy.
+- The carrier does not inherit `HTTP_PROXY`/`HTTPS_PROXY` environment
+  variables; routing the WEB carrier through another proxy is not done
+  implicitly.
+- Carrier responses are read under a hard 8 MiB bound; a deployment that
+  tunes its carrier batch above that fails the session by design.
+- WebSocket carriers are not implemented yet; see above.
+- A WEB proxy does not by itself defeat network blocking, and it does not
+  remove the need to change servers when the proxy itself becomes
+  unreachable.
+
+### Testing
+
+The unit tests run the client against a fake relay that models the pinned
+`tproxy-server` semantics behind a local TLS listener with HTTP/2; they need
+neither an account nor a network. An opt-in target runs the same client
+against the real reference relay:
+
+```bash
+WEBPROXY_TPROXY_SERVER=/path/to/tproxy-server \
+  go test -tags interop ./internal/proxy/webproxy/ -run TestInterop -v
 ```
