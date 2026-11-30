@@ -89,11 +89,11 @@ func (ca *testCA) serverCert(t *testing.T, names []string) tls.Certificate {
 
 // allCarriers lists every carrier mode the client implements; tests
 // parameterized over it cover each new carrier as it is added.
-var allCarriers = []string{carrierHTTPS}
+var allCarriers = []string{carrierHTTPS, carrierHTTPSLanes, carrierWebSocket, carrierWebSocketLanes}
 
-// pingCarriers are the carriers with a session-level carrier that can answer
-// a relay PING with a PONG.
-var pingCarriers = []string{carrierHTTPS}
+// pingCarriers are the carriers with a lane-zero (session-level) carrier that
+// can answer a relay PING with a PONG; websocket-lanes has no such carrier.
+var pingCarriers = []string{carrierHTTPS, carrierHTTPSLanes, carrierWebSocket}
 
 // relayWS serves the WebSocket upgrade of the fake relay. The WebSocket half
 // of the relay registers itself through registerRelayWS; without it the

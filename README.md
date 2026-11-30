@@ -161,14 +161,13 @@ $ tg -c /path/to/config.yaml chats list -o json
 $ tg -c /path/to/config.yaml history me --limit 3 -o json
 ```
 
-Root and base-path deployments, `plain` and `dd` secrets and hex and
-base64url secret encodings are supported, carried over the relay's `https`
-mode. The relay picks the carrier per profile; a profile served with
-`https-lanes`, `websocket` or `websocket-lanes` is rejected with an explicit
-error until follow-up changes add those carriers. Authentication, commands and
-output formats are unchanged; changing the proxy does not require a re-login.
-WEB proxies serve fixed port 443 — links with another port are rejected, as
-are FakeTLS (`ee…`) secrets, which WEB mode does not support.
+Root and base-path deployments, `plain` and `dd` secrets, hex and base64url
+secret encodings and all four carrier modes (`https`, `https-lanes`,
+`websocket`, `websocket-lanes`) are supported. The relay picks the carrier per
+profile and `tg` follows its choice. Authentication, commands and output
+formats are unchanged; changing the proxy does not require a re-login. WEB
+proxies serve fixed port 443 — links with another port are rejected, as are
+FakeTLS (`ee…`) secrets, which WEB mode does not support.
 
 Keep real proxy links in the config file or `TG_PROXY` rather than on a shell
 command line: CLI arguments can leak into shell history and process listings.
@@ -181,8 +180,8 @@ two documented bridge document formats and rejects anything else with
 
 | Server | Pinned revision | Bridge document | Carriers | Verified how |
 | --- | --- | --- | --- | --- |
-| [telegramdesktop/tproxy-server](https://github.com/telegramdesktop/tproxy-server) | `c8adb8b` | page declaration | `https` | interop target against the built relay, root and base path |
-| [telemt/telemt](https://github.com/telemt/telemt) | `dac7aee` | recovery JSON | `https` | against a live server |
+| [telegramdesktop/tproxy-server](https://github.com/telegramdesktop/tproxy-server) | `c8adb8b` | page declaration | all four | interop target against the built relay, root and base path |
+| [telemt/telemt](https://github.com/telemt/telemt) | `dac7aee` | recovery JSON | all four | `https` against a live server; the others follow the same wire contract |
 
 Telemt's negotiation extensions (PUT carriers, uplink windows above 1,
 auto-negotiation, session recovery) are deliberately not advertised: `tg` uses
@@ -198,7 +197,9 @@ the documented POST-only baseline both servers accept.
   implicitly.
 - Carrier responses are read under a hard 8 MiB bound; a deployment that
   tunes its carrier batch above that fails the session by design.
-- WebSocket carriers are not implemented yet; see above.
+- WebSocket carriers perform their upgrade over HTTP/1.1, as the servers'
+  front-end configurations prescribe; the carrier requests themselves use
+  HTTP/2 where the terminator offers it.
 - A WEB proxy does not by itself defeat network blocking, and it does not
   remove the need to change servers when the proxy itself becomes
   unreachable.
