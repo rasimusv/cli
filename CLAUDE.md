@@ -38,6 +38,11 @@ go test ./cmd/tg/ -run TestName      # a single test
 golangci-lint run ./...              # lint (config in .golangci.yml; CI pins v2.12.1)
 gofmt -l .                           # list misformatted files; gofmt -w to fix
 go mod tidy                          # CI fails if this produces a diff
+
+# WEB proxy interop against the real reference relay (opt-in; needs a checkout
+# of telegramdesktop/tproxy-server at the pinned revision):
+WEBPROXY_TPROXY_SERVER=/path/to/tproxy-server \
+  go test -tags interop ./internal/proxy/webproxy/ -run TestInterop -v
 ```
 
 Go 1.25. Releases are cut by pushing a `v*` tag, which triggers GoReleaser
